@@ -38,6 +38,6 @@ precisa ser reativado na Acessibilidade.
 
 ## Ajuste
 
-No app dá para mudar o valor por hora que separa o verde do vermelho (padrão R$ 18/h).
+No app dá para mudar o valor por hora que separa o verde do vermelho (padrão R$ 20/h).
 A conta usa o valor da corrida, os km e os minutos que a 99 mostra. Nas corridas "Negocia",
 ele usa o valor do botão "Aceitar por R$...", não os botões de contraproposta.

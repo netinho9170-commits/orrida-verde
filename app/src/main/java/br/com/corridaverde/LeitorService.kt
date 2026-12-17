@@ -44,6 +44,10 @@ class LeitorService : AccessibilityService() {
     private var ocrOcupado = false
     private var ultimoOcr = 0L
     private var ultimaAssinatura: String? = null
+    private var ofertaAtual: Oferta? = null
+    private var avaliacaoAtual: Avaliacao? = null
+    private var somadaAssinatura: String? = null
+    private var mostrarSomadaAte = 0L
 
     private val poll = object : Runnable {
         override fun run() {
@@ -93,7 +97,8 @@ class LeitorService : AccessibilityService() {
         val o = LeitorOferta.ler(linhas) ?: return false
         val a = LeitorOferta.avaliar(o, dados.config)
         ultimaAssinatura = o.assinatura
-        mostrarResultado(a)
+        ofertaAtual = o; avaliacaoAtual = a
+        if (o.assinatura == somadaAssinatura) mostrarSomada() else mostrarResultado(a)
         return true
     }
 
@@ -132,6 +137,15 @@ class LeitorService : AccessibilityService() {
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private fun br(v: Double) = String.format(Locale("pt", "BR"), "%.2f", v)
 
+    private fun linhaHora(): String {
+        if (!dados.emJornada) return ""
+        val h = dados.horaAtual()
+        val falta = (h.meta - h.ganho).coerceAtLeast(0.0)
+        return "${h.numero}ª hora: R$ ${br(h.ganho)} de R$ ${br(h.meta)}" +
+            (if (falta > 0) " • falta R$ ${br(falta)}" else " • batida ✓") +
+            " • ${h.minutosRestantes.toInt()} min"
+    }
+
     private fun criarSelo() {
         if (selo != null) return
         val fundo = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
@@ -145,6 +159,16 @@ class LeitorService : AccessibilityService() {
         titulo = TextView(this).apply { setTextColor(Color.WHITE); textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
         detalhe = TextView(this).apply { setTextColor(Color.WHITE); textSize = 12f }
         caixa.addView(titulo); caixa.addView(detalhe)
+        // Toque = "aceitei essa corrida": soma na hora (não toca na 99)
+        caixa.setOnClickListener {
+            val o = ofertaAtual ?: return@setOnClickListener
+            val a = avaliacaoAtual ?: return@setOnClickListener
+            if (somadaAssinatura != o.assinatura) {
+                dados.registrar(o.valor, a.minutosEstimados)
+                somadaAssinatura = o.assinatura
+                mostrarSomada()
+            }
+        }
         caixa.setOnLongClickListener { esconderSelo(); true }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -163,16 +187,33 @@ class LeitorService : AccessibilityService() {
                          else Color.parseColor("#C62828") to "RUIM"
         (selo!!.background as GradientDrawable).setColor(cor)
         titulo!!.text = "$rot  •  R$ ${br(a.reaisPorHora)}/h"
-        detalhe!!.text = "R$ ${br(a.oferta.valor)}  •  ${br(a.oferta.kmTotal)} km  •  ~${a.minutosEstimados.toInt()} min  •  R$ ${br(a.reaisPorKm)}/km"
+        val h = linhaHora()
+        detalhe!!.text = "R$ ${br(a.oferta.valor)}  •  ${br(a.oferta.kmTotal)} km  •  ~${a.minutosEstimados.toInt()} min  •  R$ ${br(a.reaisPorKm)}/km" +
+            (if (h.isNotBlank()) "\n$h" else "") +
+            "\nAceitou na 99? Toque aqui para somar"
+    }
+
+    private fun mostrarSomada() {
+        criarSelo()
+        (selo!!.background as GradientDrawable).setColor(Color.parseColor("#1B8A3A"))
+        val h = dados.horaAtual()
+        val falta = (h.meta - h.ganho).coerceAtLeast(0.0)
+        mostrarSomadaAte = System.currentTimeMillis() + 5_000
+        titulo!!.text = "✓ Somada"
+        detalhe!!.text = "${h.numero}ª hora: R$ ${br(h.ganho)} de R$ ${br(h.meta)}" +
+            (if (falta > 0) " • falta R$ ${br(falta)}" else " • meta batida!") +
+            "\nHoje: R$ ${br(dados.total)} em ${dados.corridas} " + (if (dados.corridas == 1) "corrida" else "corridas")
     }
 
     private fun mostrarProcurando(linhas: Int, valores: Int, erro: String) {
+        if (System.currentTimeMillis() < mostrarSomadaAte) return // mantém o "Somada" por alguns segundos
         criarSelo()
         (selo!!.background as GradientDrawable).setColor(Color.parseColor("#374151"))
         titulo!!.text = "Corrida Verde ativo"
         detalhe!!.text = when {
             erro == "tela protegida" -> "A 99 está bloqueando a leitura desta tela"
             erro.isNotBlank() -> "procurando… ($erro)"
+            dados.emJornada -> linhaHora()
             else -> "procurando corrida…  (li $linhas linhas, $valores valores R$)"
         }
     }

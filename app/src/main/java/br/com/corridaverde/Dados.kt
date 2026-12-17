@@ -1,8 +1,14 @@
 package br.com.corridaverde
 
 import android.content.Context
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Guarda só a configuração (meta por hora). Simples e leve. */
+/** Situação da hora de trabalho atual. */
+data class HoraAtual(val numero: Int, val ganho: Double, val minutosRestantes: Double, val meta: Double)
+
+/** Configuração + contagem do dia (meta por hora, corridas aceitas). */
 class Dados(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("corrida_verde", Context.MODE_PRIVATE)
 
@@ -17,4 +23,64 @@ class Dados(ctx: Context) {
             .putFloat("velocidadeMedia", c.velocidadeMedia.toFloat())
             .putFloat("minutosExtras", c.minutosExtras.toFloat())
             .apply() }
+
+    // ---------- Dia ----------
+    private fun hoje() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    private fun garantirDia() {
+        if (p.getString("dia", "") != hoje()) {
+            p.edit().putString("dia", hoje())
+                .putString("historico", "").putLong("inicio", 0L).putLong("acumuladoMs", 0L).apply()
+        }
+    }
+
+    private fun msTrabalhados(): Long {
+        val ini = p.getLong("inicio", 0L)
+        return p.getLong("acumuladoMs", 0L) + if (ini > 0L) System.currentTimeMillis() - ini else 0L
+    }
+    val emJornada: Boolean get() { garantirDia(); return p.getLong("inicio", 0L) > 0L }
+    fun iniciarJornada() { garantirDia(); if (!emJornada) p.edit().putLong("inicio", System.currentTimeMillis()).apply() }
+    fun pausarJornada() {
+        garantirDia(); val ini = p.getLong("inicio", 0L)
+        if (ini > 0L) p.edit()
+            .putLong("acumuladoMs", p.getLong("acumuladoMs", 0L) + (System.currentTimeMillis() - ini))
+            .putLong("inicio", 0L).apply()
+    }
+    val horasTrabalhadas: Double get() { garantirDia(); return msTrabalhados() / 3_600_000.0 }
+
+    private fun itens() = (p.getString("historico", "") ?: "").split(';').filter { it.isNotBlank() }.map { it.split('|') }
+
+    val total: Double get() { garantirDia(); return itens().sumOf { it[0].toDouble() } }
+    val corridas: Int get() { garantirDia(); return itens().size }
+
+    /** Registra uma corrida aceita: valor, quando entrou (tempo de jornada) e quanto dura. */
+    fun registrar(valor: Double, minutosCorrida: Double) {
+        garantirDia(); iniciarJornada()
+        val dur = (minutosCorrida * 60_000).toLong()
+        val hist = p.getString("historico", "") ?: ""
+        val novo = (hist + ";" + "$valor|${msTrabalhados()}|$dur").trim(';')
+        p.edit().putString("historico", novo).apply()
+    }
+
+    fun desfazerUltima(): Boolean {
+        garantirDia(); val lista = itens(); if (lista.isEmpty()) return false
+        val sem = (p.getString("historico", "") ?: "").split(';').filter { it.isNotBlank() }.dropLast(1)
+        p.edit().putString("historico", sem.joinToString(";")).apply(); return true
+    }
+
+    /** Ganho em cada hora: o valor da corrida é dividido pelo tempo que ela ocupa em cada hora. */
+    fun ganhoNoBloco(b: Long): Double {
+        val hora = 3_600_000L
+        return itens().sumOf { r ->
+            val valor = r[0].toDouble(); val ini = r[1].toDouble().toLong(); val dur = if (r.size >= 3) r[2].toDouble().toLong() else 0L
+            if (dur <= 0L) { if (ini / hora == b) valor else 0.0 }
+            else { val s = minOf(ini + dur, (b + 1) * hora) - maxOf(ini, b * hora); if (s > 0) valor * s / dur else 0.0 }
+        }
+    }
+
+    fun horaAtual(): HoraAtual {
+        garantirDia()
+        val hora = 3_600_000L; val agora = msTrabalhados(); val bloco = agora / hora
+        val restante = (hora - (agora % hora)) / 60_000.0
+        return HoraAtual((bloco + 1).toInt(), ganhoNoBloco(bloco), restante, config.metaHora)
+    }
 }

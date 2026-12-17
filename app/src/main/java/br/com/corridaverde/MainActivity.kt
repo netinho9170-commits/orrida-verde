@@ -26,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var btnAtivar: Button
     private lateinit var campoMeta: EditText
+    private lateinit var hoje: TextView
+    private lateinit var btnPausar: Button
 
     private fun br(v: Double) = String.format(Locale("pt", "BR"), "%.0f", v)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -71,6 +73,28 @@ class MainActivity : Activity() {
         }.also { col.addView(it) }
 
         TextView(this).apply {
+            text = "\nHoje\n"; textSize = 17f; setTypeface(null, Typeface.BOLD)
+        }.also { col.addView(it) }
+        hoje = TextView(this).apply { textSize = 15f; setLineSpacing(0f, 1.2f) }.also { col.addView(it) }
+        val linha = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        btnPausar = Button(this).apply {
+            setOnClickListener {
+                if (dados.emJornada) dados.pausarJornada() else dados.iniciarJornada(); atualizar()
+            }
+        }
+        val btnDesf = Button(this).apply {
+            text = "Desfazer última"
+            setOnClickListener {
+                val ok = dados.desfazerUltima()
+                Toast.makeText(this@MainActivity, if (ok) "Última corrida removida" else "Nenhuma corrida hoje", Toast.LENGTH_SHORT).show()
+                atualizar()
+            }
+        }
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        linha.addView(btnPausar, lp); linha.addView(btnDesf, lp)
+        col.addView(linha)
+
+        TextView(this).apply {
             text = "\nComo usar\n"; textSize = 17f; setTypeface(null, Typeface.BOLD)
         }.also { col.addView(it) }
         TextView(this).apply {
@@ -99,7 +123,24 @@ class MainActivity : Activity() {
         status.text = if (a) "✅ Leitor ligado. Abra a 99 e fique online." else "❌ Leitor desligado. Toque abaixo e ative \"Corrida Verde\"."
         status.setTextColor(Color.parseColor(if (a) "#1B8A3A" else "#C62828"))
         btnAtivar.visibility = if (a) View.GONE else View.VISIBLE
+
+        val c = dados.config
+        val horas = dados.horasTrabalhadas
+        val media = if (horas > 0.05) dados.total / horas else 0.0
+        val h = dados.horaAtual()
+        val falta = (h.meta - h.ganho).coerceAtLeast(0.0)
+        val hh = horas.toInt(); val mm = ((horas - hh) * 60).toInt()
+        hoje.text = buildString {
+            append("${h.numero}ª hora: R$ ${br2(h.ganho)} de R$ ${br2(h.meta)}")
+            append(if (falta > 0) " • falta R$ ${br2(falta)}" else " • batida ✓")
+            append(" • ${h.minutosRestantes.toInt()} min restantes\n")
+            append("Faturado: R$ ${br2(dados.total)} (${dados.corridas} corridas)\n")
+            append("Tempo: ${hh}h${"%02d".format(mm)} • Média: R$ ${br2(media)}/h")
+        }
+        btnPausar.text = if (dados.emJornada) "Pausar jornada" else "Iniciar jornada"
     }
+
+    private fun br2(v: Double) = String.format(Locale("pt", "BR"), "%.2f", v)
 
     private val relogio = object : Runnable { override fun run() { atualizar(); handler.postDelayed(this, 3000) } }
     override fun onResume() { super.onResume(); handler.post(relogio) }
