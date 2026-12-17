@@ -86,14 +86,26 @@ class LeitorService : AccessibilityService() {
 
         if (!tem99) { esconderSelo(); return }
 
-        // 1) tenta pelo texto
-        if (analisar(textos)) return
-        // 2) tela protegida? OCR não vai funcionar; mas tenta mesmo assim
+        // 1) tenta pelo texto da acessibilidade
+        if (processar(textos)) return
+        // 2) lê a imagem da tela (OCR)
         if (Ocr.disponivel) lerImagem(textos)
         else mostrarProcurando(textos.size, LeitorOferta.contarValores(textos), "Android antigo (sem leitura de imagem)")
     }
 
-    private fun analisar(linhas: List<String>): Boolean {
+    /** Trata uma leitura (texto ou imagem). Devolve true se achou algo definitivo. */
+    private fun processar(linhas: List<String>): Boolean {
+        // Corrida em andamento = foi aceita. Soma sozinho a última oferta mostrada.
+        if (LeitorOferta.emAndamento(linhas) && !LeitorOferta.temBotaoAceitar(linhas)) {
+            val o = ofertaAtual
+            if (o != null && somadaAssinatura != o.assinatura) {
+                dados.registrar(o.valor, avaliacaoAtual?.minutosEstimados ?: (o.kmTotal / 25.0 * 60.0))
+                somadaAssinatura = o.assinatura
+                Sync.enviar(dados)
+            }
+            mostrarSomada()
+            return true
+        }
         val o = LeitorOferta.ler(linhas) ?: return false
         val a = LeitorOferta.avaliar(o, dados.config)
         ultimaAssinatura = o.assinatura
@@ -118,7 +130,7 @@ class LeitorService : AccessibilityService() {
                     mostrarProcurando(0, 0, leitor.ultimoErro)
                     return@post
                 }
-                if (!analisar(linhas)) {
+                if (!processar(linhas)) {
                     mostrarProcurando(linhas.size, LeitorOferta.contarValores(linhas), "")
                 }
             }
@@ -166,6 +178,7 @@ class LeitorService : AccessibilityService() {
             if (somadaAssinatura != o.assinatura) {
                 dados.registrar(o.valor, a.minutosEstimados)
                 somadaAssinatura = o.assinatura
+                Sync.enviar(dados)
                 mostrarSomada()
             }
         }

@@ -23,6 +23,16 @@ O app é assinado com chave fixa, então instala por cima sem desinstalar.
 3. Em *Configurações > Apps > Corrida Verde > Bateria*, escolha **"Sem restrições"**
    (importante, senão o Android desliga o leitor).
 
+## Aceite automático + painel do total
+
+- **Aceite automático:** quando você aceita a corrida na 99 (a tela vira "a caminho do
+  passageiro"), o app soma a corrida sozinho. Não precisa tocar na bolinha. Se ele não perceber
+  em alguma corrida, tocar na bolinha ainda soma.
+- **Painel do total (link):** o app envia o resumo (quantas corridas e o valor total) para o
+  Firebase, e você vê num link. No app, seção "Link do resumo", preencha o mesmo link do Firebase
+  e o código, e salve. Depois abra o painel (uma página hospedada no GitHub Pages, como o mapa) e
+  informe o mesmo link e código. O painel mostra hoje e o total de todos os dias.
+
 ## O selo na tela
 
 Enquanto a 99 está aberta, aparece um selo no alto:

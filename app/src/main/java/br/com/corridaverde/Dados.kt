@@ -24,7 +24,16 @@ class Dados(ctx: Context) {
             .putFloat("minutosExtras", c.minutosExtras.toFloat())
             .apply() }
 
+    // ---------- Firebase (link do resumo) ----------
+    var fbUrl: String
+        get() = p.getString("fbUrl", "") ?: ""
+        set(v) = p.edit().putString("fbUrl", v.trim()).apply()
+    var fbCodigo: String
+        get() = p.getString("fbCodigo", "") ?: ""
+        set(v) = p.edit().putString("fbCodigo", v.trim()).apply()
+
     // ---------- Dia ----------
+    fun diaHoje() = hoje()
     private fun hoje() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     private fun garantirDia() {
         if (p.getString("dia", "") != hoje()) {

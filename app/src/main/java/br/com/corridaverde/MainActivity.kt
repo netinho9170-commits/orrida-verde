@@ -26,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var btnAtivar: Button
     private lateinit var campoMeta: EditText
+    private lateinit var campoFbUrl: EditText
+    private lateinit var campoFbCod: EditText
     private lateinit var hoje: TextView
     private lateinit var btnPausar: Button
 
@@ -69,6 +71,27 @@ class MainActivity : Activity() {
                     dados.config = dados.config.copy(metaHora = v)
                     Toast.makeText(this@MainActivity, "Salvo: verde a partir de R$ ${br(v)}/h", Toast.LENGTH_SHORT).show()
                 }
+            }
+        }.also { col.addView(it) }
+
+        TextView(this).apply {
+            text = "Link do resumo (opcional)"; textSize = 17f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(18), 0, dp(2))
+        }.also { col.addView(it) }
+        TextView(this).apply {
+            text = "Para ver num link quantas corridas você aceitou e o valor total. Use o mesmo Firebase do mapa."
+            textSize = 12f; setTextColor(Color.parseColor("#666666"))
+        }.also { col.addView(it) }
+        TextView(this).apply { text = "Link do Firebase"; textSize = 14f; setPadding(0, dp(8), 0, dp(2)) }.also { col.addView(it) }
+        campoFbUrl = EditText(this).apply { setText(dados.fbUrl); hint = "https://...firebaseio.com" }.also { col.addView(it) }
+        TextView(this).apply { text = "Código secreto (o mesmo no link)"; textSize = 14f; setPadding(0, dp(8), 0, dp(2)) }.also { col.addView(it) }
+        if (dados.fbCodigo.isBlank()) dados.fbCodigo = "" + (100000..999999).random() + "" + (100000..999999).random()
+        campoFbCod = EditText(this).apply { setText(dados.fbCodigo) }.also { col.addView(it) }
+        Button(this).apply {
+            text = "Salvar link"
+            setOnClickListener {
+                dados.fbUrl = campoFbUrl.text.toString(); dados.fbCodigo = campoFbCod.text.toString()
+                Sync.enviar(dados)
+                Toast.makeText(this@MainActivity, "Link salvo. Abra o painel para ver o total.", Toast.LENGTH_LONG).show()
             }
         }.also { col.addView(it) }
 

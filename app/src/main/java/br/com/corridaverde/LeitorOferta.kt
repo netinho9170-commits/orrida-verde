@@ -27,10 +27,25 @@ object LeitorOferta {
     private val reMetros = Regex("""(?<![\d.,])(\d{2,4})\s*m\b(?!in)""", RegexOption.IGNORE_CASE)
     private val reMin = Regex("""(?<!\d)(\d{1,3})\s*min""", RegexOption.IGNORE_CASE)
     // Par "tempo + distância" como a 99 mostra: "10 min (2,8 km)" ou "4 min (166 m)".
-    // Casa cada minuto com a sua distância -> conta assertiva, sem pegar número solto errado.
-    private val rePar = Regex("""(\d{1,3})\s*min[^0-9]{0,5}(\d+(?:[.,]\d+)?)\s*(km|m)""", RegexOption.IGNORE_CASE)
+    private val rePar = Regex("""(\d{1,3})\s*min[^0-9]{0,5}(\d+(?:[.,]\d+)?)\s*(km|m)\b""", RegexOption.IGNORE_CASE)
     // "Aceitar por R$ 11,31" -> valor real nas corridas com contraproposta
     private val reAceitarPor = Regex("""aceit\w*\s*por\s*R\s?[${'$'}S]\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    private val palavrasAndamento = listOf(
+        "a caminho", "ir até", "ir ate", "buscar passageiro", "indo buscar", "embarque do passageiro",
+        "iniciar corrida", "iniciar viagem", "cheguei", "chegou ao local", "no local do embarque",
+        "finalizar corrida", "encerrar corrida", "cancelar corrida", "ligar para o passageiro",
+        "mensagem para o passageiro", "a caminho do passageiro", "corrida em andamento")
+
+    /** A tela mostra uma corrida EM ANDAMENTO (ou seja, foi aceita)? */
+    fun emAndamento(textos: List<String>): Boolean {
+        val t = textos.joinToString(" ").lowercase()
+        return palavrasAndamento.any { t.contains(it) }
+    }
+
+    /** A tela ainda tem botão de aceitar (ainda é oferta, não corrida em andamento)? */
+    fun temBotaoAceitar(textos: List<String>): Boolean =
+        textos.any { it.lowercase().let { t -> t.contains("aceitar") || t.contains("aceite") } }
 
     fun numero(s: String): Double {
         val limpo = if (s.contains(',')) s.replace(".", "").replace(',', '.') else s
@@ -69,7 +84,6 @@ object LeitorOferta {
             km = pares.sumOf { it.second }
             minutos = pares.sumOf { it.first }
         } else {
-            // 2º: separado (quando a 99 não mostra os pares)
             var k = reKm.findAll(tudo).map { numero(it.groupValues[1]) }.filter { it in 0.0..300.0 }.sum()
             k += reMetros.findAll(tudo).map { numero(it.groupValues[1]) / 1000.0 }.sum()
             km = k
@@ -83,8 +97,8 @@ object LeitorOferta {
     }
 
     fun avaliar(o: Oferta, c: Config): Avaliacao {
-        // Tempo pela distância (confiável). Se a 99 mostrar minutos e eles forem plausíveis,
-        // usa os minutos; se for um valor absurdo (erro de leitura), usa a distância.
+        // Tempo pela distância (confiável). Se a 99 mostrar minutos plausíveis, usa os minutos;
+        // se for um valor absurdo (erro de leitura), usa a distância.
         val porDistancia = o.kmTotal / c.velocidadeMedia * 60.0
         val lido = o.minutos?.toDouble()
         val base = if (lido != null && lido >= porDistancia * 0.4 && lido <= porDistancia * 3.0) lido else porDistancia
