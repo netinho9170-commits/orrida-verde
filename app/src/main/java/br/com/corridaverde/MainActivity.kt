@@ -1,0 +1,107 @@
+package br.com.corridaverde
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
+
+class MainActivity : Activity() {
+
+    private lateinit var dados: Dados
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var status: TextView
+    private lateinit var btnAtivar: Button
+    private lateinit var campoMeta: EditText
+
+    private fun br(v: Double) = String.format(Locale("pt", "BR"), "%.0f", v)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        dados = Dados(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(26), dp(20), dp(32))
+        }
+        TextView(this).apply {
+            text = "Corrida Verde"; textSize = 28f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#1B8A3A"))
+        }.also { col.addView(it) }
+        TextView(this).apply {
+            text = "Lê a corrida da 99 e mostra uma bolinha verde (boa) ou vermelha (ruim). Não aceita nada sozinho."
+            textSize = 14f; setPadding(0, dp(4), 0, dp(16))
+        }.also { col.addView(it) }
+
+        status = TextView(this).apply { textSize = 15f; setPadding(0, 0, 0, dp(8)) }.also { col.addView(it) }
+        btnAtivar = Button(this).apply {
+            text = "Ativar o leitor"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }.also { col.addView(it) }
+
+        TextView(this).apply {
+            text = "A corrida é VERDE a partir de (R$ por hora):"; textSize = 15f; setPadding(0, dp(20), 0, dp(4))
+        }.also { col.addView(it) }
+        campoMeta = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(br(dados.config.metaHora))
+        }.also { col.addView(it) }
+        Button(this).apply {
+            text = "Salvar"
+            setOnClickListener {
+                val v = campoMeta.text.toString().replace(',', '.').toDoubleOrNull()
+                if (v != null && v > 0) {
+                    dados.config = dados.config.copy(metaHora = v)
+                    Toast.makeText(this@MainActivity, "Salvo: verde a partir de R$ ${br(v)}/h", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.also { col.addView(it) }
+
+        TextView(this).apply {
+            text = "\nComo usar\n"; textSize = 17f; setTypeface(null, Typeface.BOLD)
+        }.also { col.addView(it) }
+        TextView(this).apply {
+            text = "1. Toque em \"Ativar o leitor\" e ligue o Corrida Verde na Acessibilidade.\n" +
+                "2. Em Configurações > Apps > Corrida Verde > Bateria, escolha \"Sem restrições\".\n" +
+                "3. Abra a 99 e fique online.\n\n" +
+                "Enquanto a 99 estiver aberta aparece um selo no alto da tela:\n" +
+                "• Cinza \"procurando corrida…\": o leitor está vivo e lendo.\n" +
+                "• Verde / Vermelho: quando lê uma corrida.\n" +
+                "• \"A 99 está bloqueando a leitura\": a 99 não deixa ler aquela tela.\n\n" +
+                "Se o selo não aparecer de jeito nenhum na 99, o leitor foi desligado (veja o passo 2) ou precisa ser reativado na Acessibilidade."
+            textSize = 14f
+        }.also { col.addView(it) }
+
+        setContentView(ScrollView(this).apply { addView(col) })
+    }
+
+    private fun ativo(): Boolean {
+        val on = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val meu = ComponentName(this, LeitorService::class.java).flattenToString()
+        return on.split(':').any { it.equals(meu, ignoreCase = true) }
+    }
+
+    private fun atualizar() {
+        val a = ativo()
+        status.text = if (a) "✅ Leitor ligado. Abra a 99 e fique online." else "❌ Leitor desligado. Toque abaixo e ative \"Corrida Verde\"."
+        status.setTextColor(Color.parseColor(if (a) "#1B8A3A" else "#C62828"))
+        btnAtivar.visibility = if (a) View.GONE else View.VISIBLE
+    }
+
+    private val relogio = object : Runnable { override fun run() { atualizar(); handler.postDelayed(this, 3000) } }
+    override fun onResume() { super.onResume(); handler.post(relogio) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(relogio) }
+}

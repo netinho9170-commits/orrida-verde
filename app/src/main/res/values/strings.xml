@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Corrida Verde</string>
+    <string name="service_label">Corrida Verde – leitor</string>
+    <string name="service_desc">Lê o valor e os km da corrida da 99 que aparece na tela e mostra uma bolinha verde (boa) ou vermelha (ruim). NÃO aceita corridas nem toca em nada: só lê e mostra.</string>
+</resources>
