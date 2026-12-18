@@ -37,7 +37,32 @@ object LeitorOferta {
         "a caminho", "ir até", "ir ate", "buscar passageiro", "indo buscar", "embarque do passageiro",
         "iniciar corrida", "iniciar viagem", "cheguei", "chegou ao local", "no local do embarque",
         "finalizar corrida", "encerrar corrida", "cancelar corrida", "ligar para o passageiro",
-        "mensagem para o passageiro", "a caminho do passageiro", "corrida em andamento")
+        "mensagem para o passageiro", "a caminho do passageiro", "corrida em andamento",
+        "corrida aceita", "aceita com sucesso", "viagem aceita")
+
+    private val palavrasAceita = listOf("corrida aceita", "aceita com sucesso", "viagem aceita")
+    // Valor real recebido no fim: "+R$ 9,90" (o "+" distingue do R$15/R$20 das promoções)
+    private val reMaisValor = Regex("""\+\s*R\s?[${'$'}S]\s*(\d{1,3}(?:[.,]\d{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    /** Tela de fim de corrida ("Valor da corrida" + "+R$..."). Devolve o valor recebido, ou null. */
+    fun valorFinalizada(textos: List<String>): Double? {
+        val t = textos.joinToString(" ")
+        if (!t.lowercase().contains("valor da corrida")) return null
+        val m = reMaisValor.find(t) ?: return null
+        val v = numero(m.groupValues[1])
+        return if (v in 1.0..400.0) v else null
+    }
+
+    /** A corrida foi cancelada? */
+    fun foiCancelada(textos: List<String>): Boolean {
+        val t = textos.joinToString(" ").lowercase()
+        return t.contains("cancelou a corrida") || t.contains("corrida cancelada") || t.contains("passageiro cancelou")
+    }
+    /** A tela mostra AGORA a confirmação "Corrida aceita" (acabou de aceitar)? */
+    fun foiAceita(textos: List<String>): Boolean {
+        val t = textos.joinToString(" ").lowercase()
+        return palavrasAceita.any { t.contains(it) }
+    }
 
     /** A tela mostra uma corrida EM ANDAMENTO (ou seja, foi aceita)? */
     fun emAndamento(textos: List<String>): Boolean {
@@ -60,8 +85,7 @@ object LeitorOferta {
     /** A tela é de uma OFERTA (botão Aceitar, ou "Tentando encontrar", que também é corrida)? */
     fun temBotaoAceitar(textos: List<String>): Boolean =
         textos.any { val t = it.lowercase()
-            t.contains("aceitar") || t.contains("aceite") || t.contains("tentando encontrar") ||
-            t.contains("tentando") || t.contains("encontrar corrida") }
+            t.contains("aceitar") || t.contains("aceite") || t.contains("tentando encontrar") }
 
     /** Tira acentos e deixa minúsculo, para comparar bairros sem erro de acento. */
     fun normalizar(s: String): String {
