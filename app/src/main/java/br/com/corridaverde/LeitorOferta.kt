@@ -57,9 +57,11 @@ object LeitorOferta {
         return null
     }
 
-    /** A tela ainda tem botão de aceitar (ainda é oferta, não corrida em andamento)? */
+    /** A tela é de uma OFERTA (botão Aceitar, ou "Tentando encontrar", que também é corrida)? */
     fun temBotaoAceitar(textos: List<String>): Boolean =
-        textos.any { it.lowercase().let { t -> t.contains("aceitar") || t.contains("aceite") } }
+        textos.any { val t = it.lowercase()
+            t.contains("aceitar") || t.contains("aceite") || t.contains("tentando encontrar") ||
+            t.contains("tentando") || t.contains("encontrar corrida") }
 
     /** Tira acentos e deixa minúsculo, para comparar bairros sem erro de acento. */
     fun normalizar(s: String): String {
