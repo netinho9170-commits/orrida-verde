@@ -32,13 +32,33 @@ class Dados(ctx: Context) {
         get() = p.getString("fbCodigo", "") ?: ""
         set(v) = p.edit().putString("fbCodigo", v.trim()).apply()
 
+    // ---------- Localização + km rodados ----------
+    var locAtiva: Boolean
+        get() = p.getBoolean("locAtiva", false)
+        set(v) = p.edit().putBoolean("locAtiva", v).apply()
+    val kmHoje: Double get() { garantirDia(); return p.getFloat("kmHoje", 0f).toDouble() }
+    var ultLat: Double
+        get() = p.getFloat("ultLat", 999f).toDouble()
+        set(v) = p.edit().putFloat("ultLat", v.toFloat()).apply()
+    var ultLng: Double
+        get() = p.getFloat("ultLng", 999f).toDouble()
+        set(v) = p.edit().putFloat("ultLng", v.toFloat()).apply()
+    val temUltima: Boolean get() = p.getFloat("ultLat", 999f) < 900f
+
+    /** Soma a distância percorrida (em km) desde o último ponto, se o pulo for plausível. */
+    fun somarKm(metros: Float) {
+        garantirDia()
+        if (metros in 8f..2000f) p.edit().putFloat("kmHoje", (kmHoje + metros / 1000.0).toFloat()).apply()
+    }
+
     // ---------- Dia ----------
     fun diaHoje() = hoje()
     private fun hoje() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     private fun garantirDia() {
         if (p.getString("dia", "") != hoje()) {
             p.edit().putString("dia", hoje())
-                .putString("historico", "").putLong("inicio", 0L).putLong("acumuladoMs", 0L).apply()
+                .putString("historico", "").putLong("inicio", 0L).putLong("acumuladoMs", 0L)
+                .putFloat("kmHoje", 0f).remove("ultLat").remove("ultLng").apply()
         }
     }
 
@@ -68,6 +88,13 @@ class Dados(ctx: Context) {
         val hist = p.getString("historico", "") ?: ""
         val novo = (hist + ";" + "$valor|${msTrabalhados()}|$dur").trim(';')
         p.edit().putString("historico", novo).apply()
+    }
+
+    /** Reinicia a contagem do dia: corridas, jornada (hora) e km. */
+    fun zerarDia() {
+        p.edit().putString("dia", hoje())
+            .putString("historico", "").putLong("inicio", 0L).putLong("acumuladoMs", 0L)
+            .putFloat("kmHoje", 0f).remove("ultLat").remove("ultLng").apply()
     }
 
     fun desfazerUltima(): Boolean {

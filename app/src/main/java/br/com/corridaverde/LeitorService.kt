@@ -26,6 +26,7 @@ import java.util.Locale
 class LeitorService : AccessibilityService() {
 
     companion object {
+        @Volatile var pedidoDesligar = false
         fun eh99(pkg: CharSequence?): Boolean {
             val s = pkg?.toString() ?: return false
             return s.startsWith("com.app99") || s.startsWith("com.taxis99") || s == "com.didiglobal.driver"
@@ -51,6 +52,7 @@ class LeitorService : AccessibilityService() {
 
     private val poll = object : Runnable {
         override fun run() {
+            if (pedidoDesligar) { pedidoDesligar = false; esconderSelo(); try { disableSelf() } catch (_: Exception) {}; return }
             try { lerTela() } catch (_: Exception) {}
             handler.postDelayed(this, 1_000)
         }

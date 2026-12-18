@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
@@ -27,6 +28,10 @@ class MainActivity : Activity() {
     private lateinit var btnAtivar: Button
     private lateinit var campoMeta: EditText
     private lateinit var campoFbUrl: EditText
+    private lateinit var locStatus: TextView
+    private lateinit var btnPermLoc: Button
+    private lateinit var btnPermBg: Button
+    private lateinit var locSwitch: Switch
     private lateinit var campoFbCod: EditText
     private lateinit var hoje: TextView
     private lateinit var btnPausar: Button
@@ -75,6 +80,47 @@ class MainActivity : Activity() {
         }.also { col.addView(it) }
 
         TextView(this).apply {
+            text = "Localização e km rodados"; textSize = 17f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(18), 0, dp(2))
+        }.also { col.addView(it) }
+        TextView(this).apply {
+            text = "Registra sua rota a cada 1 min e soma os km rodados. Aparece no painel. Precisa do Link do resumo preenchido abaixo."
+            textSize = 12f; setTextColor(Color.parseColor("#666666"))
+        }.also { col.addView(it) }
+        locStatus = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, dp(4)) }.also { col.addView(it) }
+        btnPermLoc = Button(this).apply {
+            text = "Permitir localização"
+            setOnClickListener {
+                requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION), 5)
+            }
+        }.also { col.addView(it) }
+        btnPermBg = Button(this).apply {
+            text = "Permitir o tempo todo"
+            setOnClickListener {
+                if (android.os.Build.VERSION.SDK_INT >= 30)
+                    requestPermissions(arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 6)
+            }
+        }.also { col.addView(it) }
+        locSwitch = Switch(this).apply {
+            text = "Ligar localização e km"
+            isChecked = dados.locAtiva
+            setOnCheckedChangeListener { _, v ->
+                if (v) {
+                    if (!LocalizacaoService.temPermissao(this@MainActivity)) {
+                        Toast.makeText(this@MainActivity, "Permita a localização primeiro", Toast.LENGTH_LONG).show()
+                        isChecked = false; return@setOnCheckedChangeListener
+                    }
+                    if (dados.fbUrl.isBlank()) {
+                        Toast.makeText(this@MainActivity, "Preencha o Link do resumo abaixo primeiro", Toast.LENGTH_LONG).show()
+                        isChecked = false; return@setOnCheckedChangeListener
+                    }
+                    dados.locAtiva = true; LocalizacaoService.iniciar(this@MainActivity)
+                } else { dados.locAtiva = false; LocalizacaoService.parar(this@MainActivity) }
+                atualizar()
+            }
+        }.also { col.addView(it) }
+
+        TextView(this).apply {
             text = "Link do resumo (opcional)"; textSize = 17f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(18), 0, dp(2))
         }.also { col.addView(it) }
         TextView(this).apply {
@@ -116,6 +162,23 @@ class MainActivity : Activity() {
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         linha.addView(btnPausar, lp); linha.addView(btnDesf, lp)
         col.addView(linha)
+        Button(this).apply {
+            text = "Zerar contagem (recomeçar)"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Zerar a contagem de hoje?")
+                    .setMessage("Vai apagar as corridas, a hora e os km de hoje, para você recomeçar.")
+                    .setPositiveButton("Zerar") { _, _ -> dados.zerarDia(); Sync.enviar(dados); atualizar(); Toast.makeText(this@MainActivity, "Contagem zerada", Toast.LENGTH_SHORT).show() }
+                    .setNegativeButton("Cancelar", null).show()
+            }
+        }.also { col.addView(it) }
+        Button(this).apply {
+            text = "Desligar leitor (abrir banco)"
+            setOnClickListener {
+                if (ativo()) { LeitorService.pedidoDesligar = true; Toast.makeText(this@MainActivity, "Desligando o leitor…", Toast.LENGTH_SHORT).show() }
+                else Toast.makeText(this@MainActivity, "O leitor já está desligado", Toast.LENGTH_SHORT).show()
+            }
+        }.also { col.addView(it) }
 
         TextView(this).apply {
             text = "\nComo usar\n"; textSize = 17f; setTypeface(null, Typeface.BOLD)
@@ -161,6 +224,17 @@ class MainActivity : Activity() {
             append("Tempo: ${hh}h${"%02d".format(mm)} • Média: R$ ${br2(media)}/h")
         }
         btnPausar.text = if (dados.emJornada) "Pausar jornada" else "Iniciar jornada"
+
+        val temLoc = LocalizacaoService.temPermissao(this)
+        val temBg = android.os.Build.VERSION.SDK_INT < 30 ||
+            checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        locStatus.text = (if (temLoc) "✅" else "❌") + " Localização permitida" +
+            (if (temLoc && !temBg) " (falta 'o tempo todo')" else "") +
+            "\n" + (if (LocalizacaoService.rodando) "📍 Ligada • " else "⏸ Desligada • ") +
+            "km hoje: ${br2(dados.kmHoje)}"
+        btnPermLoc.visibility = if (temLoc) View.GONE else View.VISIBLE
+        btnPermBg.visibility = if (temLoc && !temBg) View.VISIBLE else View.GONE
+        if (dados.locAtiva && !LocalizacaoService.rodando && temLoc) try { LocalizacaoService.iniciar(this) } catch (_: Exception) {}
     }
 
     private fun br2(v: Double) = String.format(Locale("pt", "BR"), "%.2f", v)

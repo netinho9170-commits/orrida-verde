@@ -33,6 +33,12 @@ O app é assinado com chave fixa, então instala por cima sem desinstalar.
   e o código, e salve. Depois abra o painel (uma página hospedada no GitHub Pages, como o mapa) e
   informe o mesmo link e código. O painel mostra hoje e o total de todos os dias.
 
+## Localização e km rodados
+
+No app, seção "Localização e km rodados": permita a localização ("o tempo todo") e ligue.
+A cada 1 minuto o app registra onde você está e soma os km rodados. Precisa do "Link do resumo"
+preenchido. No painel aparece o mapa com sua posição e o total de km (do dia e geral).
+
 ## O selo na tela
 
 Enquanto a 99 está aberta, aparece um selo no alto:
