@@ -1,7 +1,8 @@
 package br.com.corridaverde
 
 /** Lê o texto da tela da 99 e tenta achar uma oferta: valor (R$), distância (km) e tempo (min). */
-data class Oferta(val valor: Double, val kmTotal: Double, val minutos: Int?, val assinatura: String)
+data class Oferta(val valor: Double, val kmTotal: Double, val minutos: Int?, val assinatura: String,
+                  val destino: String = "", val bairro: String = "")
 
 enum class Cor { VERDE, VERMELHO }
 
@@ -14,7 +15,8 @@ data class Avaliacao(
 )
 
 data class Config(
-    val metaHora: Double = 20.0,       // R$/h: igual ou acima = VERDE, abaixo = VERMELHO
+    val metaHora: Double = 25.0,       // R$/h mínimo
+    val minPorKm: Double = 1.25,       // R$/km mínimo (busca + viagem)
     val velocidadeMedia: Double = 25.0,// km/h, usada quando a tela não mostra os minutos
     val minutosExtras: Double = 2.0    // embarque/desembarque
 )
@@ -43,9 +45,34 @@ object LeitorOferta {
         return palavrasAndamento.any { t.contains(it) }
     }
 
+    enum class Clique { ACEITAR, RECUSAR }
+    private val palavrasRecusar = listOf("recusar","rejeitar","ignorar","pular","dispensar","fechar","close","não aceitar","nao aceitar")
+    private val palavrasAceitar = listOf("aceitar","aceite","aceito","accept")
+    /** Lê qual botão da 99 você tocou. */
+    fun tipoClique(texto: String): Clique? {
+        val t = texto.lowercase()
+        if (t.isBlank()) return null
+        if (palavrasRecusar.any { t.contains(it) }) return Clique.RECUSAR // vem antes: "não aceitar" contém "aceitar"
+        if (palavrasAceitar.any { t.contains(it) }) return Clique.ACEITAR
+        return null
+    }
+
     /** A tela ainda tem botão de aceitar (ainda é oferta, não corrida em andamento)? */
     fun temBotaoAceitar(textos: List<String>): Boolean =
         textos.any { it.lowercase().let { t -> t.contains("aceitar") || t.contains("aceite") } }
+
+    /** Tira acentos e deixa minúsculo, para comparar bairros sem erro de acento. */
+    fun normalizar(s: String): String {
+        val n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+        return n.replace(Regex("\\p{M}+"), "").lowercase().trim()
+    }
+
+    /** Bairro = último pedaço do endereço de destino (depois da última vírgula ou hífen). */
+    fun extrairBairro(d: String): String {
+        if (d.isBlank()) return ""
+        val partes = d.split(Regex("[,\\-–|]")).map { it.trim() }.filter { p -> p.any { it.isLetter() } }
+        return partes.lastOrNull()?.take(30)?.trim() ?: ""
+    }
 
     fun numero(s: String): Double {
         val limpo = if (s.contains(',')) s.replace(".", "").replace(',', '.') else s
@@ -92,20 +119,29 @@ object LeitorOferta {
         }
         if (km <= 0.05) return null
 
+        // Destino = endereço depois do último par "tempo (km)"; corta no "Aceitar"/"R$".
+        val ultimo = rePar.findAll(tudo).lastOrNull()
+        var destino = if (ultimo != null) tudo.substring(ultimo.range.last + 1) else ""
+        destino = destino.split(Regex("""(?i)aceit|recus|r\s?[${'$'}s]\s*\d"""))[0].trim().take(80)
+        val bairro = extrairBairro(destino)
+
         val assinatura = "%.2f|%.2f|%s".format(valor, km, minutos ?: "-")
-        return Oferta(valor, km, minutos, assinatura)
+        return Oferta(valor, km, minutos, assinatura, destino, bairro)
     }
 
     fun avaliar(o: Oferta, c: Config): Avaliacao {
-        // Tempo pela distância (confiável). Se a 99 mostrar minutos plausíveis, usa os minutos;
-        // se for um valor absurdo (erro de leitura), usa a distância.
+        // Confia no TEMPO que o app de corrida mostra (já inclui o trânsito).
+        // Só troca pela distância se o tempo mostrado for impossível (muito baixo = erro de leitura,
+        // daria uma velocidade acima de 70 km/h na cidade).
         val porDistancia = o.kmTotal / c.velocidadeMedia * 60.0
         val lido = o.minutos?.toDouble()
-        val base = if (lido != null && lido >= porDistancia * 0.4 && lido <= porDistancia * 3.0) lido else porDistancia
+        val velImplicita = if (lido != null && lido > 0) o.kmTotal / (lido / 60.0) else 0.0
+        val base = if (lido != null && velImplicita <= 70.0) lido else porDistancia
         val minutos = base + c.minutosExtras
         val porKm = o.valor / o.kmTotal
         val porHora = o.valor / (minutos / 60.0)
-        val cor = if (porHora >= c.metaHora) Cor.VERDE else Cor.VERMELHO
+        // Verde só se bater a meta por HORA E o mínimo por KM.
+        val cor = if (porHora >= c.metaHora && porKm >= c.minPorKm) Cor.VERDE else Cor.VERMELHO
         return Avaliacao(o, porKm, porHora, minutos, cor)
     }
 }

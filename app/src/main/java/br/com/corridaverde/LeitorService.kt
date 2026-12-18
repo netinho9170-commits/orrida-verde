@@ -49,6 +49,7 @@ class LeitorService : AccessibilityService() {
     private var avaliacaoAtual: Avaliacao? = null
     private var somadaAssinatura: String? = null
     private var mostrarSomadaAte = 0L
+    private var estado = "IDLE" // IDLE, OFERTA, CORRIDA
 
     private val poll = object : Runnable {
         override fun run() {
@@ -64,7 +65,41 @@ class LeitorService : AccessibilityService() {
         handler.post(poll)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && eh99(event.packageName)) {
+            tratarClique(event)
+        }
+    }
+
+    /** Lê qual botão você tocou na 99 (o app só LÊ; quem toca é você). */
+    private fun tratarClique(event: AccessibilityEvent) {
+        val partes = ArrayList<String>()
+        event.text?.forEach { it?.let { t -> partes.add(t.toString()) } }
+        event.contentDescription?.let { partes.add(it.toString()) }
+        try {
+            event.source?.let { n ->
+                n.text?.let { partes.add(it.toString()) }
+                n.contentDescription?.let { partes.add(it.toString()) }
+                n.viewIdResourceName?.let { partes.add(it.substringAfter('/').replace('_', ' ')) }
+                for (i in 0 until n.childCount) n.getChild(i)?.text?.let { partes.add(it.toString()) }
+            }
+        } catch (_: Exception) {}
+        when (LeitorOferta.tipoClique(partes.joinToString(" "))) {
+            LeitorOferta.Clique.ACEITAR -> {
+                val o = ofertaAtual
+                if (o != null && somadaAssinatura != o.assinatura) {
+                    val min = avaliacaoAtual?.minutosEstimados ?: (o.kmTotal / 25.0 * 60.0)
+                    dados.registrar(o.valor, min)
+                    dados.registrarBairro(o.bairro, o.valor, min, o.kmTotal, avaliacaoAtual?.cor == Cor.VERDE)
+                    somadaAssinatura = o.assinatura; Sync.enviar(dados)
+                    handler.post { mostrarSomada() }
+                }
+                estado = "CORRIDA"
+            }
+            LeitorOferta.Clique.RECUSAR -> { ofertaAtual = null; avaliacaoAtual = null; estado = "IDLE" }
+            null -> {}
+        }
+    }
     override fun onInterrupt() {}
 
     override fun onDestroy() {
@@ -97,23 +132,39 @@ class LeitorService : AccessibilityService() {
 
     /** Trata uma leitura (texto ou imagem). Devolve true se achou algo definitivo. */
     private fun processar(linhas: List<String>): Boolean {
-        // Corrida em andamento = foi aceita. Soma sozinho a última oferta mostrada.
-        if (LeitorOferta.emAndamento(linhas) && !LeitorOferta.temBotaoAceitar(linhas)) {
-            val o = ofertaAtual
-            if (o != null && somadaAssinatura != o.assinatura) {
-                dados.registrar(o.valor, avaliacaoAtual?.minutosEstimados ?: (o.kmTotal / 25.0 * 60.0))
-                somadaAssinatura = o.assinatura
-                Sync.enviar(dados)
+        val andamento = LeitorOferta.emAndamento(linhas)
+        val temAceitar = LeitorOferta.temBotaoAceitar(linhas)
+
+        // EM CORRIDA (foi aceita): se vínhamos de uma OFERTA, conta UMA vez.
+        if (andamento && !temAceitar) {
+            if (estado == "OFERTA") {
+                val o = ofertaAtual; val a = avaliacaoAtual
+                if (o != null && somadaAssinatura != o.assinatura) {
+                    val min = a?.minutosEstimados ?: (o.kmTotal / 25.0 * 60.0)
+                    dados.registrar(o.valor, min)
+                    dados.registrarBairro(o.bairro, o.valor, min, o.kmTotal, a?.cor == Cor.VERDE)
+                    somadaAssinatura = o.assinatura; Sync.enviar(dados)
+                }
             }
-            mostrarSomada()
+            estado = "CORRIDA"
+            mostrarEmCorrida()
             return true
         }
-        val o = LeitorOferta.ler(linhas) ?: return false
-        val a = LeitorOferta.avaliar(o, dados.config)
-        ultimaAssinatura = o.assinatura
-        ofertaAtual = o; avaliacaoAtual = a
-        if (o.assinatura == somadaAssinatura) mostrarSomada() else mostrarResultado(a)
-        return true
+
+        // OFERTA: só a tela que TEM botão Aceitar e NÃO está em andamento.
+        if (temAceitar && !andamento) {
+            val o = LeitorOferta.ler(linhas) ?: return false
+            val a = LeitorOferta.avaliar(o, dados.config)
+            ultimaAssinatura = o.assinatura
+            ofertaAtual = o; avaliacaoAtual = a
+            estado = "OFERTA"
+            if (o.assinatura == somadaAssinatura) mostrarSomada() else mostrarResultado(a)
+            return true
+        }
+
+        // Nem oferta nem corrida (procurando, menus): volta para IDLE.
+        estado = "IDLE"
+        return false
     }
 
     private fun lerImagem(textosAcc: List<String>) {
@@ -150,6 +201,18 @@ class LeitorService : AccessibilityService() {
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private fun br(v: Double) = String.format(Locale("pt", "BR"), "%.2f", v)
+
+    /** Diz, pelo histórico, se o bairro de destino costuma compensar. */
+    private fun linhaBairro(bairro: String): String {
+        if (bairro.isBlank()) return ""
+        val e = dados.estatBairro(bairro)
+        val nome = bairro.replaceFirstChar { it.uppercase() }
+        return when {
+            e.n >= 3 && e.mediaHora >= dados.config.metaHora -> "\nDestino $nome: COSTUMA SER BOM (média R$ ${br(e.mediaHora)}/h, ${e.n} corridas)"
+            e.n >= 3 -> "\nDestino $nome: COSTUMA SER FRACO (média R$ ${br(e.mediaHora)}/h, ${e.n} corridas)"
+            else -> "\nDestino $nome: aprendendo (${e.n} corrida" + (if (e.n == 1) "" else "s") + ")"
+        }
+    }
 
     private fun linhaHora(): String {
         if (!dados.emJornada) return ""
@@ -206,7 +269,7 @@ class LeitorService : AccessibilityService() {
         val h = linhaHora()
         detalhe!!.text = "R$ ${br(a.oferta.valor)}  •  ${br(a.oferta.kmTotal)} km  •  ~${a.minutosEstimados.toInt()} min  •  R$ ${br(a.reaisPorKm)}/km" +
             (if (h.isNotBlank()) "\n$h" else "") +
-            "\nAceitou na 99? Toque aqui para somar"
+            linhaBairro(a.oferta.bairro)
     }
 
     private fun mostrarSomada() {
@@ -219,6 +282,14 @@ class LeitorService : AccessibilityService() {
         detalhe!!.text = "${h.numero}ª hora: R$ ${br(h.ganho)} de R$ ${br(h.meta)}" +
             (if (falta > 0) " • falta R$ ${br(falta)}" else " • meta batida!") +
             "\nHoje: R$ ${br(dados.total)} em ${dados.corridas} " + (if (dados.corridas == 1) "corrida" else "corridas")
+    }
+
+    private fun mostrarEmCorrida() {
+        if (System.currentTimeMillis() < mostrarSomadaAte) return
+        criarSelo()
+        (selo!!.background as GradientDrawable).setColor(Color.parseColor("#1E3A8A"))
+        titulo!!.text = "Em corrida"
+        detalhe!!.text = linhaHora().ifBlank { "Boa corrida!" }
     }
 
     private fun mostrarProcurando(linhas: Int, valores: Int, erro: String) {

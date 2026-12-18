@@ -27,6 +27,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var btnAtivar: Button
     private lateinit var campoMeta: EditText
+    private lateinit var campoMinKm: EditText
+    private lateinit var campoHoras: EditText
     private lateinit var campoFbUrl: EditText
     private lateinit var locStatus: TextView
     private lateinit var btnPermLoc: Button
@@ -68,14 +70,31 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(br(dados.config.metaHora))
         }.also { col.addView(it) }
+        TextView(this).apply {
+            text = "Mínimo por km (R$/km, busca + viagem):"; textSize = 15f; setPadding(0, dp(12), 0, dp(2))
+        }.also { col.addView(it) }
+        campoMinKm = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(br(dados.config.minPorKm))
+        }.also { col.addView(it) }
+        TextView(this).apply {
+            text = "Horas por dia (8 ou 10):"; textSize = 15f; setPadding(0, dp(12), 0, dp(2))
+        }.also { col.addView(it) }
+        campoHoras = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(br(dados.horasDia))
+        }.also { col.addView(it) }
         Button(this).apply {
             text = "Salvar"
             setOnClickListener {
                 val v = campoMeta.text.toString().replace(',', '.').toDoubleOrNull()
-                if (v != null && v > 0) {
-                    dados.config = dados.config.copy(metaHora = v)
-                    Toast.makeText(this@MainActivity, "Salvo: verde a partir de R$ ${br(v)}/h", Toast.LENGTH_SHORT).show()
-                }
+                val km = campoMinKm.text.toString().replace(',', '.').toDoubleOrNull()
+                val h = campoHoras.text.toString().replace(',', '.').toDoubleOrNull()
+                if (v != null && v > 0) dados.config = dados.config.copy(metaHora = v,
+                    minPorKm = km?.takeIf { it >= 0 } ?: dados.config.minPorKm)
+                if (h != null && h > 0) dados.horasDia = h
+                atualizar()
+                Toast.makeText(this@MainActivity, "Salvo", Toast.LENGTH_SHORT).show()
             }
         }.also { col.addView(it) }
 
@@ -220,7 +239,10 @@ class MainActivity : Activity() {
             append("${h.numero}ª hora: R$ ${br2(h.ganho)} de R$ ${br2(h.meta)}")
             append(if (falta > 0) " • falta R$ ${br2(falta)}" else " • batida ✓")
             append(" • ${h.minutosRestantes.toInt()} min restantes\n")
+            val metaDia = c.metaHora * dados.horasDia
+            val faltaDia = (metaDia - dados.total).coerceAtLeast(0.0)
             append("Faturado: R$ ${br2(dados.total)} (${dados.corridas} corridas)\n")
+            append("Meta do dia (${dados.horasDia.toInt()}h): R$ ${br2(metaDia)} • falta R$ ${br2(faltaDia)}\n")
             append("Tempo: ${hh}h${"%02d".format(mm)} • Média: R$ ${br2(media)}/h")
         }
         btnPausar.text = if (dados.emJornada) "Pausar jornada" else "Iniciar jornada"

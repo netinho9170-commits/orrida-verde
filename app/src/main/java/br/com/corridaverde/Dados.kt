@@ -14,15 +14,21 @@ class Dados(ctx: Context) {
 
     var config: Config
         get() = Config(
-            metaHora = p.getFloat("metaHora", 18f).toDouble(),
+            metaHora = p.getFloat("metaHora", 25f).toDouble(),
+            minPorKm = p.getFloat("minPorKm", 1.25f).toDouble(),
             velocidadeMedia = p.getFloat("velocidadeMedia", 25f).toDouble(),
             minutosExtras = p.getFloat("minutosExtras", 2f).toDouble()
         )
         set(c) { p.edit()
             .putFloat("metaHora", c.metaHora.toFloat())
+            .putFloat("minPorKm", c.minPorKm.toFloat())
             .putFloat("velocidadeMedia", c.velocidadeMedia.toFloat())
             .putFloat("minutosExtras", c.minutosExtras.toFloat())
             .apply() }
+
+    var horasDia: Double
+        get() = p.getFloat("horasDia", 10f).toDouble()
+        set(v) = p.edit().putFloat("horasDia", v.toFloat()).apply()
 
     // ---------- Firebase (link do resumo) ----------
     var fbUrl: String
@@ -95,6 +101,41 @@ class Dados(ctx: Context) {
         p.edit().putString("dia", hoje())
             .putString("historico", "").putLong("inicio", 0L).putLong("acumuladoMs", 0L)
             .putFloat("kmHoje", 0f).remove("ultLat").remove("ultLng").apply()
+    }
+
+    /** Histórico por bairro de destino: guarda cada corrida aceita (aprende sozinho). */
+    fun registrarBairro(bairro: String, valor: Double, minutos: Double, km: Double, boa: Boolean) {
+        val b = LeitorOferta.normalizar(bairro)
+        if (b.isBlank()) return
+        val ts = System.currentTimeMillis() / 1000
+        val linha = "$b|${if (boa) 1 else 0}|${"%.2f".format(java.util.Locale.US, valor)}|${"%.1f".format(java.util.Locale.US, minutos)}|${"%.2f".format(java.util.Locale.US, km)}|$ts"
+        val atual = (p.getString("histBairros", "") ?: "")
+        val novo = (if (atual.isBlank()) linha else "$atual;$linha").split(';').takeLast(600).joinToString(";")
+        p.edit().putString("histBairros", novo).apply()
+    }
+
+    data class EstatBairro(val n: Int, val mediaHora: Double, val boas: Int, val dias: Int)
+
+    /** Resumo do histórico de um bairro de destino. */
+    fun estatBairro(bairro: String): EstatBairro {
+        val b = LeitorOferta.normalizar(bairro)
+        if (b.isBlank()) return EstatBairro(0, 0.0, 0, 0)
+        val regs = (p.getString("histBairros", "") ?: "").split(';').filter { it.isNotBlank() }.map { it.split('|') }.filter { it.size >= 6 }
+        val meus = regs.filter { it[0] == b }
+        if (meus.isEmpty()) {
+            val maisAntigo = regs.minOfOrNull { it[5].toLong() }
+            val dias = if (maisAntigo != null) ((System.currentTimeMillis() / 1000 - maisAntigo) / 86400).toInt() else 0
+            return EstatBairro(0, 0.0, 0, dias)
+        }
+        var somaHora = 0.0; var boas = 0
+        for (r in meus) {
+            val valor = r[2].toDouble(); val min = r[3].toDouble().coerceAtLeast(1.0)
+            somaHora += valor / (min / 60.0)
+            if (r[1] == "1") boas++
+        }
+        val maisAntigo = meus.minOf { it[5].toLong() }
+        val dias = ((System.currentTimeMillis() / 1000 - maisAntigo) / 86400).toInt() + 1
+        return EstatBairro(meus.size, somaHora / meus.size, boas, dias)
     }
 
     fun desfazerUltima(): Boolean {

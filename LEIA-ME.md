@@ -39,6 +39,17 @@ No app, seção "Localização e km rodados": permita a localização ("o tempo 
 A cada 1 minuto o app registra onde você está e soma os km rodados. Precisa do "Link do resumo"
 preenchido. No painel aparece o mapa com sua posição e o total de km (do dia e geral).
 
+## Aprende sozinho os bairros de destino
+
+Toda corrida que você aceita, o app guarda o bairro de destino e se foi boa ou ruim (sem você
+cadastrar nada). Depois de algumas corridas para o mesmo bairro, quando chegar uma oferta para
+lá, a bolinha já avisa:
+- "Destino X: COSTUMA SER BOM (média R$ 30/h, 5 corridas)"
+- "Destino X: COSTUMA SER FRACO (média R$ 18/h, 4 corridas)"
+- "Destino X: aprendendo (2 corridas)" — enquanto ainda tem pouco histórico.
+
+Quanto mais você roda, melhor ele fica. Leva uns dias para ter base para a maioria dos bairros.
+
 ## O selo na tela
 
 Enquanto a 99 está aberta, aparece um selo no alto:
